@@ -61,7 +61,7 @@ class DocumentService:
             if temp_path.exists():
                 temp_path.unlink(missing_ok=True)
             if temp_dir.exists() and not any(temp_dir.iterdir()):
-                temp_dir.rmdir(missing_ok=True)
+                temp_dir.rmdir()
 
     async def ingest_directory(
         self,

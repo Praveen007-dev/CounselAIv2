@@ -108,9 +108,17 @@ class LegalIngestionService:
         return result
 
     def _collect_files(self, base_dir: Path) -> list[Path]:
-        return sorted(
-            path for path in base_dir.rglob("*") if path.is_file() and path.suffix.lower() in self.parser.SUPPORTED_SUFFIXES
-        )
+        all_files = [path for path in base_dir.rglob("*") if path.is_file() and path.suffix.lower() in self.parser.SUPPORTED_SUFFIXES]
+        priority_folders = {"family", "criminal", "labour", "property", "cyber"}
+
+        def priority_key(path: Path) -> tuple[int, str]:
+            rel_parts = [p.lower() for p in path.relative_to(base_dir).parts]
+            for part in rel_parts:
+                if part in priority_folders:
+                    return (0, str(path))
+            return (1, str(path))
+
+        return sorted(all_files, key=priority_key)
 
     def _hash_file(self, file_path: Path) -> str:
         return hashlib.sha256(file_path.read_bytes()).hexdigest()

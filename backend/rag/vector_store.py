@@ -27,6 +27,7 @@ class FAISSVectorStore:
         self._load()
 
     def add(self, chunk: dict[str, Any], embedding: list[float]) -> None:
+        """Add a single chunk. Persists and rebuilds immediately — use add_batch for bulk ingestion."""
         chunk_record = {
             "text": chunk["text"],
             "metadata": self._enrich_metadata(chunk["metadata"]),
@@ -35,6 +36,18 @@ class FAISSVectorStore:
         self.chunks.append(chunk_record)
         self._persist()
         self._rebuild_index()
+
+    def add_batch(self, chunk_records: list[dict[str, Any]]) -> None:
+        """Add many chunks at once. Only writes disk and rebuilds index once at the end."""
+        for record in chunk_records:
+            self.chunks.append({
+                "text": record["text"],
+                "metadata": self._enrich_metadata(record["metadata"]),
+                "embedding": record["embedding"],
+            })
+        self._persist()
+        self._rebuild_index()
+        logger.info("add_batch: added %d chunks, total=%d", len(chunk_records), len(self.chunks))
 
     def has_document(self, document_hash: str) -> bool:
         return any(str(chunk.get("metadata", {}).get("document_hash", "")) == document_hash for chunk in self.chunks)
@@ -53,8 +66,12 @@ class FAISSVectorStore:
     def search(self, embedding: list[float], top_k: int = 5) -> list[dict[str, Any]]:
         if not self.chunks:
             return []
-        if self.index is None:
+        if self.index is None or self.index.d != len(embedding):
+            self.chunks = [c for c in self.chunks if isinstance(c.get("embedding"), list) and len(c["embedding"]) == len(embedding)]
+            self._persist()
             self._rebuild_index()
+            if self.index is None or not self.chunks:
+                return []
         query_vector = np.array([embedding], dtype="float32")
         distances, indices = self.index.search(query_vector, min(top_k, len(self.chunks)))
         results: list[dict[str, Any]] = []
@@ -105,6 +122,15 @@ class FAISSVectorStore:
         return False
 
     def _rebuild_index(self) -> None:
+        if not self.chunks:
+            self.index = None
+            return
+        latest_dim = len(self.chunks[-1]["embedding"])
+        valid_chunks = [c for c in self.chunks if isinstance(c.get("embedding"), list) and len(c["embedding"]) == latest_dim]
+        if len(valid_chunks) != len(self.chunks):
+            logger.warning("Filtering out %d chunks with mismatched embedding dimensions", len(self.chunks) - len(valid_chunks))
+            self.chunks = valid_chunks
+            self._persist()
         if not self.chunks:
             self.index = None
             return
