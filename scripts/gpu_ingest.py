@@ -79,7 +79,7 @@ async def main() -> None:
     logger.info("=" * 60)
     logger.info("Loading GPU embedder (BAAI/bge-large-en-v1.5)...")
     gpu = LocalGPUEmbedder.get()
-    if gpu._session is None:
+    if not gpu.is_ready:
         logger.error("GPU embedder failed to load. Check ONNX Runtime GPU installation.")
         sys.exit(1)
     logger.info("GPU embedder ready on: %s", gpu.device)
