@@ -48,7 +48,7 @@ class LegalDocumentParser:
         document_name = file_path.stem.replace("_", " ")
         hierarchy_parts = [part for part in Path(relative_path).parts[:-1] if part not in {".", ".."}]
         hierarchy = " → ".join(hierarchy_parts) if hierarchy_parts else category
-        document_hash = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        document_hash = hashlib.sha256(file_path.read_bytes()).hexdigest() if file_path.is_file() else hashlib.sha256(text.encode("utf-8")).hexdigest()
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         act = self._find_heading(lines, [r"^The\s+.*\bAct\b", r"^.*\bAct\b$", r"Adhiniyam", r"Sanhita", r"Rules", r"Code"], regex=True, kind="act")
         section = self._find_heading(lines, [r"Section", r"Sections"], kind="section")
@@ -135,23 +135,31 @@ class LegalDocumentParser:
         lowered = text.lower()
         if "...." in text or text.count(".") > 6:
             return ""
-        if any(marker in lowered for marker in ["foot notes below the text indicate", "list of abbreviations used", "preface", "table of contents"]):
+        if any(marker in lowered for marker in ["foot notes below the text indicate", "list of abbreviations used", "preface", "table of contents", "statement of objects"]):
             return ""
 
         if kind == "act":
-            match = re.search(r"(?:The\s+)?[A-Z][A-Za-z0-9&'(),\-/ ]{2,70}?\bAct(?:,?\s*\d{4})?", text)
+            match = re.search(r"(?:The\s+)?[A-Z][A-Za-z0-9&'(),\-/ ]{2,60}?\bAct(?:,?\s*\d{4})?", text)
             if match:
-                text = match.group(0)
-        elif kind in {"section", "article"}:
-            match = re.search(r"\b(?:Section|Sections|Article|Articles)\s+[A-Za-z0-9().\-]+(?:\s+[A-Za-z0-9().\-]+)?", text, re.IGNORECASE)
+                matched_act = match.group(0).strip()
+                lowered_act = matched_act.lower()
+                invalid_acts = {"the following act", "an act", "an act to", "an act of", "short title", "statement of objects"}
+                if any(invalid in lowered_act for invalid in invalid_acts):
+                    return ""
+                if "amendment" in lowered_act and "constitution" in lowered_act:
+                    return "Constitution of India"
+                return matched_act
+        elif kind == "section":
+            match = re.search(r"\bSection\s+(\d+[A-Z]?(?:\s*\([0-9a-z]+\))?)", text, re.IGNORECASE)
             if match:
-                text = match.group(0)
+                return f"Section {match.group(1).upper()}"
+        elif kind == "article":
+            match = re.search(r"\bArticle\s+(\d+[A-Z]?(?:\s*\([0-9a-z]+\))?)", text, re.IGNORECASE)
+            if match:
+                return f"Article {match.group(1).upper()}"
         elif kind in {"part", "chapter"}:
-            match = re.search(r"\b(?:Part|Chapter)\s+[IVXLC0-9]+", text, re.IGNORECASE)
+            match = re.search(r"\b(?:Part|Chapter)\s+([IVXLC0-9]+)", text, re.IGNORECASE)
             if match:
-                text = match.group(0)
+                return f"{kind.capitalize()} {match.group(1).upper()}"
 
-        text = text.strip(" -:;.,\"")
-        if len(text.split()) > 8:
-            return ""
-        return text
+        return ""

@@ -26,3 +26,18 @@ backend/uploads/*
 backend/vector_db/*
 !backend/uploads/.gitkeep
 !backend/vector_db/.gitkeep
+
+# Model cache (downloaded at runtime — ~1.3GB)
+.model_cache/
+
+# Legal PDFs (too large for GitHub — add manually, see README)
+legal_data/**/*.pdf
+legal_data/**/*.docx
+legal_data/**/*.txt
+
+# Local database
+*.db
+*.sqlite3
+
+# Logs
+*.log
