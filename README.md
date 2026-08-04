@@ -48,17 +48,49 @@ Backend (FastAPI)
 
 ---
 
+
 ## 🛠️ Tech Stack
 
-| Layer | Technology |
+### 🔧 Backend
+
+| Category | Technology |
 |---|---|
-| Backend | FastAPI, SQLAlchemy, PostgreSQL |
-| Embeddings | `BAAI/bge-large-en-v1.5` via PyTorch + CUDA (local GPU) |
-| Vector DB | FAISS (CPU index, GPU-accelerated ingestion) |
-| LLM | NVIDIA NIM — `meta/llama-3.1-70b-instruct` |
-| Document parsing | PyMuPDF, pdfplumber, python-docx |
-| PDF generation | ReportLab |
-| Frontend | React 18, Vite, TypeScript |
+| **Framework** | FastAPI (Python) |
+| **ORM / Database** | SQLAlchemy + PostgreSQL |
+| **Vector DB** | FAISS (flat L2 index, 1024-dim) |
+| **Embeddings** | `BAAI/bge-large-en-v1.5` via PyTorch + CUDA |
+| **LLM** | NVIDIA NIM — `meta/llama-3.1-70b-instruct` |
+| **Document Parsing** | PyMuPDF, pdfplumber, python-docx |
+| **PDF Generation** | ReportLab |
+| **HTTP Client** | httpx (async) |
+| **Server** | Uvicorn (ASGI) |
+| **Env Management** | python-dotenv |
+| **Auth Tokens** | JWT (PyJWT) |
+| **File Uploads** | python-multipart |
+| **Testing** | pytest |
+
+### 🎨 Frontend
+
+| Category | Technology |
+|---|---|
+| **Framework** | React 18 |
+| **Language** | TypeScript |
+| **Build Tool** | Vite |
+| **Styling** | Tailwind CSS |
+| **HTTP** | Fetch API / Axios |
+| **Component count** | 37 `.tsx` / `.ts` files |
+
+### ⚡ AI / ML Layer
+
+| Component | Technology |
+|---|---|
+| **Local GPU Embedder** | PyTorch + CUDA (fp16 precision), `transformers` |
+| **ONNX Runtime** | `onnxruntime-gpu` — TensorRT + CUDAExecutionProvider |
+| **Embedding Model** | `BAAI/bge-large-en-v1.5` (~1.3 GB, cached locally) |
+| **LLM API** | NVIDIA NIM REST API — `meta/llama-3.1-70b-instruct` |
+| **Model Caching** | HuggingFace Hub (`.model_cache/`) |
+| **GPU Support** | NVIDIA RTX 30xx / 40xx series (CUDA 12+) |
+
 
 ---
 
