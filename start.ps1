@@ -3,7 +3,8 @@
 #  Double-click this file OR right-click → "Run with PowerShell"
 # ============================================================
 
-$ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ProjectRoot = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+
 $Venv        = "$ProjectRoot\.venv\Scripts\python.exe"
 $Frontend    = "$ProjectRoot\frontend"
 $BackendPort = 8000
