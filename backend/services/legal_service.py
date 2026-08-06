@@ -42,13 +42,16 @@ class LegalService:
         )
         response_text = await self.nim_service.chat_completion(prompt)
         self._append_history(session_id, query, response_text)
+        acts = self._clean_applicable_acts(retrieved)
+        sections = self._clean_relevant_sections(retrieved, acts)
+        articles = self._clean_constitutional_articles(retrieved)
         return {
             "legal_domain": self._detect_domain(retrieved),
             "issue_summary": query,
             "retrieved_summary": retrieved_summary,
-            "applicable_acts": self._collect_metadata(retrieved, "act"),
-            "relevant_sections": self._collect_metadata(retrieved, "section"),
-            "constitutional_articles": self._collect_metadata(retrieved, "article"),
+            "applicable_acts": acts,
+            "relevant_sections": sections,
+            "constitutional_articles": articles,
             "explanation": response_text,
             "call_to_action": call_to_action,
             "evidence_required": self._evidence_from_context(retrieved),
@@ -100,18 +103,18 @@ class LegalService:
 
     def _insufficient_context_response(self) -> dict[str, Any]:
         return {
-            "legal_domain": "",
+            "legal_domain": "Out of Scope",
             "issue_summary": "",
-            "retrieved_summary": "The knowledge base does not contain enough relevant legal context to produce a reliable summary.",
+            "retrieved_summary": "Out of Scope. The retrieved legal knowledge base does not contain relevant statutory or case law for this query.",
             "applicable_acts": [],
             "relevant_sections": [],
             "constitutional_articles": [],
-            "explanation": "The knowledge base does not contain sufficient legal context to answer this safely.",
-            "call_to_action": "Upload more relevant legal documents or wait for indexing to complete, then ask again.",
+            "explanation": "Out of Scope. The retrieved legal knowledge base does not contain relevant statutory or case law for this query.",
+            "call_to_action": "Please ask a question related to Indian statutory laws, legal acts, or court procedures covered in the legal knowledge base.",
             "evidence_required": [],
             "authorities": [],
             "next_steps": [],
-            "disclaimer": "No legal conclusion should be drawn without retrieved legal context.",
+            "disclaimer": "Query determined to be out of scope of the retrieved legal context.",
         }
 
     async def _summarize_retrieved_context(self, query: str, context_text: str) -> tuple[str, str]:
@@ -142,22 +145,155 @@ class LegalService:
         return ""
 
     def _fallback_retrieved_summary(self, context_text: str) -> str:
-        sentences = re.split(r"(?<=[.!?])\s+", context_text)
-        cleaned = [sentence.strip() for sentence in sentences if sentence.strip()]
+        # Strip metadata bracket prefixes like [Act | Section 1 | Article 356]
+        clean_text = re.sub(r"\[[^\]]{0,200}\]", "", context_text).strip()
+        sentences = re.split(r"(?<=[.!?])\s+", clean_text)
+        cleaned = [s.strip() for s in sentences if s.strip() and len(s.strip()) > 20]
         if not cleaned:
             return "The retrieved documents mention the issue, but the summary is not clear enough to rely on directly."
         return " ".join(cleaned[:2])[:320]
 
+    def _clean_applicable_acts(self, retrieved: list[dict[str, Any]]) -> list[str]:
+        acts: list[str] = []
+        act_map = {
+            "domestic violence": "Protection of Women from Domestic Violence Act, 2005",
+            "bharatiya nyaya": "Bharatiya Nyaya Sanhita, 2023",
+            "bharatiya nagarik": "Bharatiya Nagarik Suraksha Sanhita, 2023",
+            "bharatiya sakshya": "Bharatiya Sakshya Adhiniyam, 2023",
+            "constitution": "Constitution of India",
+            "special marriage": "Special Marriage Act, 1954",
+            "hindu marriage": "Hindu Marriage Act, 1955",
+            "posh": "Sexual Harassment of Women at Workplace (POSH) Act, 2013",
+            "negotiable": "Negotiable Instruments Act, 1881",
+            "rera": "Real Estate (Regulation and Development) Act, 2016 (RERA)",
+            "consumer": "Consumer Protection Act, 2019",
+            "contract": "Indian Contract Act, 1872",
+            "cyber": "Information Technology Act, 2000",
+            "dpdp": "Digital Personal Data Protection Act, 2023",
+        }
+
+        for chunk in retrieved:
+            metadata = chunk.get("metadata", {}) or {}
+            doc_name = str(metadata.get("document_name", "")).strip().lower()
+            act_name = str(metadata.get("act", "")).strip().lower()
+            combined = f"{doc_name} {act_name}"
+
+            resolved = None
+            for key, clean_title in act_map.items():
+                if key in combined:
+                    resolved = clean_title
+                    break
+            if not resolved and doc_name and len(doc_name) > 3:
+                resolved = doc_name.replace("_", " ").title()
+
+            if resolved and resolved not in acts:
+                acts.append(resolved)
+
+        return acts
+
+    def _clean_relevant_sections(self, retrieved: list[dict[str, Any]], acts: list[str]) -> list[str]:
+        sections: list[str] = []
+        primary_act = acts[0] if acts else "Statutory Act"
+
+        for chunk in retrieved:
+            text = str(chunk.get("text", ""))
+            metadata = chunk.get("metadata", {}) or {}
+            doc_name = str(metadata.get("document_name", ""))
+
+            chunk_act = primary_act
+            for act in acts:
+                if any(word.lower() in doc_name.lower() for word in act.split()[:2]):
+                    chunk_act = act
+                    break
+
+            found = re.findall(r"\bSection\s+(\d+[A-Z]?(?:\s*\([0-9a-z]+\))?)", text, re.IGNORECASE)
+            for sec_num in found:
+                sec_num_clean = sec_num.upper()
+                if sec_num_clean in {"1", "2"} and len(found) > 1:
+                    continue
+                formatted = f"Section {sec_num_clean} ({chunk_act})"
+                if formatted not in sections:
+                    sections.append(formatted)
+
+        if not sections:
+            meta_sections = self._collect_metadata(retrieved, "section")
+            valid_meta = [s for s in meta_sections if s.replace("Section", "").strip() not in {"1", "2", ""}]
+            for s in valid_meta:
+                sections.append(f"{s} ({primary_act})")
+
+        return sections[:5]
+
+    def _clean_constitutional_articles(self, retrieved: list[dict[str, Any]]) -> list[str]:
+        articles: list[str] = []
+        allowed_rights_articles = {
+            "14": "Article 14 (Right to Equality)",
+            "15": "Article 15 (Prohibition of Discrimination)",
+            "19": "Article 19 (Right to Freedom)",
+            "21": "Article 21 (Right to Life & Personal Liberty with Dignity)",
+            "32": "Article 32 (Constitutional Remedies)",
+            "226": "Article 226 (High Court Writs)",
+        }
+
+        for chunk in retrieved:
+            text = str(chunk.get("text", ""))
+            found = re.findall(r"\bArticle\s+(\d+[A-Z]?)", text, re.IGNORECASE)
+            for art_num in found:
+                art_key = art_num.upper()
+                if art_key in allowed_rights_articles:
+                    formatted = allowed_rights_articles[art_key]
+                    if formatted not in articles:
+                        articles.append(formatted)
+
+        return articles
+
     def _collect_metadata(self, retrieved: list[dict[str, Any]], key: str) -> list[str]:
         values: list[str] = []
+        invalid_words = {"unknown", "unknown act", "unknown section", "unknown article", "castes", "scheduled tribes", "weaker sections", "this act", "an act"}
         for chunk in retrieved:
-            value = str(chunk.get("metadata", {}).get(key, "")).strip()
-            if value and value not in {"Unknown", "Unknown Act", "Unknown Section", "Unknown Article"} and value not in values:
+            metadata = chunk.get("metadata", {}) or {}
+            value = str(metadata.get(key, "")).strip()
+            if not value or value.lower() in invalid_words:
+                continue
+            if key == "section":
+                if not re.search(r"\bSection\s+\d+", value, re.IGNORECASE):
+                    continue
+            elif key == "article":
+                if not re.search(r"\bArticle\s+\d+", value, re.IGNORECASE):
+                    continue
+            elif key == "act":
+                if any(bad in value.lower() for bad in ["hundredth amendment", "the marriage solemnized", "court may make", "the following act", "this act", "an act"]):
+                    value = str(metadata.get("document_name", "Statutory Act")).strip()
+            if value not in values:
                 values.append(value)
         return values
 
     def _detect_domain(self, retrieved: list[dict[str, Any]]) -> str:
+        categories = [str(chunk.get("metadata", {}).get("category", "")).strip().lower() for chunk in retrieved if chunk.get("metadata", {}).get("category")]
         acts = self._collect_metadata(retrieved, "act")
+        cat_map = {
+            "criminal": "Criminal Law",
+            "constitution": "Constitutional Law",
+            "cyber": "Cyber Law & IT Act",
+            "contract": "Contract & Commercial Law",
+            "consumer": "Consumer Protection Law",
+            "labour": "Labour & Employment Law",
+            "motor": "Motor Vehicles & Transport Law",
+            "property": "Property & Real Estate Law",
+            "family": "Family & Personal Law",
+            "corporate": "Corporate, Business & Insolvency Law",
+            "tax": "Taxation & Economic Offenses",
+            "ipr": "Intellectual Property Rights",
+            "environmental": "Environmental & Public Law",
+            "judgements": "Judicial Precedents & Case Law",
+        }
+        if categories:
+            from collections import Counter
+            most_common_cat = Counter(categories).most_common(1)[0][0]
+            domain_name = cat_map.get(most_common_cat, most_common_cat.replace(".txt", "").replace(".pdf", "").title())
+            clean_acts = [act for act in acts if "hundredth amendment" not in act.lower()]
+            if clean_acts:
+                return f"{domain_name} ({clean_acts[0]})"
+            return domain_name
         if acts:
             return acts[0]
         return "General Legal Consultation"

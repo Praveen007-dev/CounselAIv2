@@ -126,7 +126,7 @@ class KnowledgeBaseService:
         return {
             "status": "ok" if postgres_status["status"] != "error" and faiss_status["status"] != "error" else "degraded",
             "service": "counselai-backend",
-            "timestamp": __import__("datetime").datetime.utcnow(),
+            "timestamp": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
             "backend": {"status": "ok", "detail": "FastAPI is running"},
             "postgres": postgres_status,
             "faiss": faiss_status,
@@ -146,7 +146,8 @@ class KnowledgeBaseService:
         try:
             with engine.connect() as connection:
                 connection.exec_driver_sql("SELECT 1")
-            return {"status": "ok", "detail": "PostgreSQL connection verified"}
+            db_type = "SQLite" if engine.dialect.name == "sqlite" else "PostgreSQL"
+            return {"status": "ok", "detail": f"{db_type} database connection verified"}
         except Exception as exc:
-            logger.warning("PostgreSQL health check failed: %s", exc)
-            return {"status": "error", "detail": "PostgreSQL is unavailable"}
+            logger.warning("Database health check failed: %s", exc)
+            return {"status": "error", "detail": "Database is unavailable"}

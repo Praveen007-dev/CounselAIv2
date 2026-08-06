@@ -60,12 +60,15 @@ class NIMService:
             logger.warning("Chat completion failed: %s", exc)
             return self._fallback_chat_response(prompt)
 
-    async def generate_embeddings(self, text: str) -> list[float]:
+    async def generate_embeddings(self, text: str, input_type: str = "passage") -> list[float]:
         start_time = time.perf_counter()
         if not self.config.api_key or not self.config.base_url or not self.config.embed_model:
             return self._fallback_embedding(text)
 
-        payload = {"model": self.config.embed_model, "input": text}
+        truncated_text = text[:700].strip() or "legal context"
+        payload = {"model": self.config.embed_model, "input": truncated_text}
+        if "embedqa" in self.config.embed_model or "nv-embed" in self.config.embed_model:
+            payload["input_type"] = input_type
         try:
             response = await self._request_with_retries("/v1/embeddings", payload)
             data = response.get("data") or []
@@ -98,11 +101,16 @@ class NIMService:
             "Authorization": f"Bearer {self.config.api_key}",
             "Content-Type": "application/json",
         }
-        url = self.config.base_url.rstrip("/") + path
+        base_url = self.config.base_url.rstrip("/")
+        if base_url.endswith("/v1") and path.startswith("/v1"):
+            base_url = base_url[:-3]
+        url = base_url + path
         for attempt in range(3):
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
                     response = await client.post(url, headers=headers, json=payload)
+                    if response.status_code == 200:
+                        return response.json()
                     if response.status_code == 401:
                         raise ExternalServiceError("NVIDIA NIM authentication failed")
                     if response.status_code == 403:
@@ -110,11 +118,16 @@ class NIMService:
                     if response.status_code == 404:
                         raise ExternalServiceError("NVIDIA NIM endpoint not found")
                     if response.status_code == 429:
-                        raise ExternalServiceError("NVIDIA NIM rate limited")
+                        logger.warning("NVIDIA NIM rate limited (429), retrying in %ds...", 2 * (attempt + 1))
+                        await asyncio.sleep(2 * (attempt + 1))
+                        continue
                     if response.status_code >= 500:
                         raise ExternalServiceError("NVIDIA NIM server error")
                     response.raise_for_status()
                     return response.json()
+            except httpx.HTTPStatusError as exc:
+                logger.warning("NVIDIA NIM HTTP error %s: %s", exc.response.status_code, exc.response.text)
+                raise ExternalServiceError(f"NVIDIA NIM HTTP error {exc.response.status_code}: {exc.response.text}") from exc
             except httpx.TimeoutException as exc:
                 if attempt == 2:
                     raise ExternalServiceError("NVIDIA NIM request timed out") from exc
