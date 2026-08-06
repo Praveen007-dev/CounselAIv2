@@ -41,3 +41,8 @@ legal_data/**/*.txt
 
 # Logs
 *.log
+
+# Presentation files (local only)
+*.pptx
+*.ppt
+
