@@ -13,6 +13,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from backend.database.models import QueryLog
+from backend.database.session import SessionLocal
 from backend.prompts.legal_prompt import CASE_BRIEF_PROMPT, LEGAL_GUIDANCE_PROMPT
 from backend.rag.retriever import LegalRetriever
 from backend.services.nim_service import NIMService
@@ -45,7 +47,8 @@ class LegalService:
         acts = self._clean_applicable_acts(retrieved)
         sections = self._clean_relevant_sections(retrieved, acts)
         articles = self._clean_constitutional_articles(retrieved)
-        return {
+        
+        result_data = {
             "legal_domain": self._detect_domain(retrieved),
             "issue_summary": query,
             "retrieved_summary": retrieved_summary,
@@ -59,6 +62,27 @@ class LegalService:
             "next_steps": self._next_steps(retrieved),
             "disclaimer": "This response is based only on retrieved legal context and should be verified by a qualified legal professional.",
         }
+
+        # Store the query log in the database
+        db = SessionLocal()
+        try:
+            q_log = QueryLog(
+                session_id=int(session_id) if session_id and session_id.isdigit() else None,
+                query=query,
+                legal_domain=result_data["legal_domain"],
+                applicable_acts=result_data["applicable_acts"],
+                relevant_sections=result_data["relevant_sections"],
+                constitutional_articles=result_data["constitutional_articles"],
+                explanation=result_data["explanation"]
+            )
+            db.add(q_log)
+            db.commit()
+        except Exception as e:
+            logger.warning(f"Failed to log query to DB: {e}")
+        finally:
+            db.close()
+
+        return result_data
 
     async def chat(self, query: str, session_id: str | None = None) -> dict[str, Any]:
         return await self.ask(query, session_id=session_id)

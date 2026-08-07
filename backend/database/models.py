@@ -77,3 +77,22 @@ class CaseBrief(Base):
 
     session = relationship("ChatSession", back_populates="case_briefs")
     document = relationship("UploadedDocument", back_populates="case_briefs")
+
+
+class QueryLog(Base):
+    """Stores detailed user queries and the AI-generated structured legal responses."""
+
+    __tablename__ = "query_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("chat_sessions.id"), nullable=True)
+    query = Column(Text, nullable=False)
+    legal_domain = Column(String(255), nullable=True)
+    applicable_acts = Column(JSON, nullable=True)
+    relevant_sections = Column(JSON, nullable=True)
+    constitutional_articles = Column(JSON, nullable=True)
+    explanation = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    session = relationship("ChatSession")
+
