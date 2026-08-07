@@ -89,6 +89,72 @@ class NIMService:
         )
         return await self.chat_completion(prompt + "\n\nDocument:\n" + text[:4000])
 
+    async def summarize_document_structured(self, text: str) -> dict[str, Any]:
+        prompt = (
+            "You are an expert Indian legal analyst. Analyze the following legal document (which could be a court judgment, contract, FIR, legal notice, or petition).\n"
+            "Respond ONLY with a valid JSON object matching the exact schema below. Do NOT add markdown code blocks or extra conversational text.\n\n"
+            "Schema:\n"
+            "{\n"
+            '  "executive_summary": "Detailed, clear summary of the background, key facts, legal issues, court decision/holding, or core legal terms.",\n'
+            '  "parties": ["List of all key parties, coram/judges, appellants, respondents, or contracting parties"],\n'
+            '  "key_clauses": ["Key acts, sections, statutory provisions, or contractual clauses cited (e.g. Section 56 FERA 1973, Section 49 FEMA 1999)"],\n'
+            '  "financial_obligations": ["Financial amounts, monetary transactions, penalties, or damages mentioned (e.g. Non-convertible Rupee Funds of Rs. 1,15,00,000/-)"],\n'
+            '  "deadlines": ["Key dates, timeline events, show cause notices, or statutory deadlines mentioned"],\n'
+            '  "termination_clauses": ["Quashing details, termination clauses, sunset clauses, or disposition of proceedings"],\n'
+            '  "confidentiality": ["Confidentiality, non-disclosure, or account secrecy details, or N/A"],\n'
+            '  "arbitration": ["Court, bench, forum, jurisdiction, or arbitration mechanism"],\n'
+            '  "liability": ["Details of liability, allegations, consent, connivance, or negligence"],\n'
+            '  "risks": ["Key legal risks, implications, or precedents"]\n'
+            "}\n\n"
+            f"Document Text:\n{text[:7000]}"
+        )
+        response_raw = await self.chat_completion(
+            prompt,
+            system_prompt="You are a legal AI that outputs strictly valid JSON without code block wrappers."
+        )
+        try:
+            import json
+            import re
+            cleaned = re.sub(r"^```(?:json)?\s*", "", response_raw.strip(), flags=re.MULTILINE)
+            cleaned = re.sub(r"\s*```$", "", cleaned.strip(), flags=re.MULTILINE)
+            data = json.loads(cleaned)
+            if isinstance(data, dict):
+                def _clean_list(items: list[Any]) -> list[str]:
+                    result = []
+                    for x in items:
+                        val = str(x).strip()
+                        if val and val.upper() != "N/A" and val not in ("N", "/", "A"):
+                            result.append(val)
+                    return result
+
+                return {
+                    "executive_summary": str(data.get("executive_summary", response_raw)),
+                    "parties": _clean_list(data.get("parties", [])),
+                    "key_clauses": _clean_list(data.get("key_clauses", [])),
+                    "financial_obligations": _clean_list(data.get("financial_obligations", [])),
+                    "deadlines": _clean_list(data.get("deadlines", [])),
+                    "termination_clauses": _clean_list(data.get("termination_clauses", [])),
+                    "confidentiality": _clean_list(data.get("confidentiality", [])),
+                    "arbitration": _clean_list(data.get("arbitration", [])),
+                    "liability": _clean_list(data.get("liability", [])),
+                    "risks": _clean_list(data.get("risks", [])),
+                }
+        except Exception as exc:
+            logger.warning("Failed to parse structured summary JSON: %s", exc)
+
+        return {
+            "executive_summary": response_raw,
+            "parties": [],
+            "key_clauses": [],
+            "financial_obligations": [],
+            "deadlines": [],
+            "termination_clauses": [],
+            "confidentiality": [],
+            "arbitration": [],
+            "liability": [],
+            "risks": [],
+        }
+
     async def generate_case_brief(self, text: str) -> str:
         prompt = (
             "Generate a concise lawyer-ready case brief using the provided legal text. "

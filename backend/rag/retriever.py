@@ -59,6 +59,10 @@ class LegalRetriever:
             boost = 0.0
             penalty = 0.0
 
+            source = str(metadata.get("source", "")).lower()
+            if source in ("manual_upload", "user_upload") or "manual" in source:
+                boost += 150.0
+
             if self._looks_like_noise(text.lower()):
                 penalty += 15.0
 

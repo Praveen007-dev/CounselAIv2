@@ -147,20 +147,9 @@ class DocumentService:
             document = db.query(UploadedDocument).filter(UploadedDocument.id == document_id).first()
             if not document:
                 raise DocumentProcessingError("Document not found")
-            summary_text = await self.nim_service.summarize_document(document.text)
-            return {
-                "document_id": document_id,
-                "title": document.title,
-                "executive_summary": summary_text,
-                "parties": [],
-                "key_clauses": [],
-                "financial_obligations": [],
-                "deadlines": [],
-                "termination_clauses": [],
-                "confidentiality": [],
-                "arbitration": [],
-                "liability": [],
-                "risks": [],
-            }
+            summary_data = await self.nim_service.summarize_document_structured(document.text)
+            summary_data["document_id"] = document_id
+            summary_data["title"] = document.title
+            return summary_data
         finally:
             db.close()

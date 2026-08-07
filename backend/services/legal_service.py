@@ -64,19 +64,7 @@ class LegalService:
         return await self.ask(query, session_id=session_id)
 
     async def summarize(self, text: str) -> dict[str, Any]:
-        summary_text = await self.nim_service.summarize_document(text)
-        return {
-            "executive_summary": summary_text,
-            "parties": [],
-            "key_clauses": [],
-            "financial_obligations": [],
-            "deadlines": [],
-            "termination_clauses": [],
-            "confidentiality": [],
-            "arbitration": [],
-            "liability": [],
-            "risks": [],
-        }
+        return await self.nim_service.summarize_document_structured(text)
 
     async def generate_case_brief(self, query: str, session_id: str | None = None) -> dict[str, Any]:
         retrieved = await self.retriever.async_retrieve(query, top_k=5)
