@@ -79,8 +79,11 @@ async def upload(file: UploadFile = File(...), title: str | None = None) -> ApiR
         result = await document_service.process_upload(content, file.filename or "document", file.content_type or "application/octet-stream", title=title)
         return ApiResponse(success=True, data=result)
     except CounselAIError as exc:
-        logger.exception("Upload failed")
+        logger.warning("Upload validation error: %s", exc)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Upload failed unexpectedly")
+        raise HTTPException(status_code=500, detail=f"Upload failed: {exc}") from exc
 
 
 @router.post("/ingest-laws", response_model=ApiResponse)

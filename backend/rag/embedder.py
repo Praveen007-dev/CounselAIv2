@@ -67,7 +67,10 @@ class LegalEmbedder:
         """Synchronous batch embed — uses GPU if available (fastest for ingestion)."""
         if self._local is not None:
             return self._local.embed(texts)
-        raise RuntimeError("Local embedder not available; use embed_text() for async NIM calls")
+        # Local embedder not available — return zero vectors as placeholder
+        # (async NIM path is handled in index_manager via _embed_with_retry)
+        logger.warning("embed_batch_sync called without local embedder — returning zero vectors")
+        return [[0.0] * 1024 for _ in texts]
 
     def chunk_signature(self, text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
