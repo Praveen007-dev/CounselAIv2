@@ -107,7 +107,7 @@ class NIMService:
         url = base_url + path
         for attempt in range(3):
             try:
-                async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
                     response = await client.post(url, headers=headers, json=payload)
                     if response.status_code == 200:
                         return response.json()
@@ -160,11 +160,27 @@ class NIMService:
             return {"status": "error", "detail": "NVIDIA NIM is unavailable"}
 
     def _fallback_chat_response(self, prompt: str) -> str:
+        """Return a meaningful response from the retrieved context when NIM API is unavailable."""
         if "Summarize" in prompt:
-            return "The document summary is based on the retrieved legal text and the available local processing pipeline."
+            return "Document summary unavailable — the AI service is currently unreachable. The retrieved legal text has been indexed and is ready for queries."
         if "case brief" in prompt.lower():
-            return "The case brief is grounded in the retrieved legal context and the available local processing pipeline."
-        return "The response is grounded in the retrieved legal context."
+            return "Case brief generation unavailable — the AI service is currently unreachable. Please try again shortly."
+        # Extract the retrieved context block from the prompt and surface it directly
+        context_marker = "Retrieved Context:"
+        if context_marker in prompt:
+            context_block = prompt.split(context_marker)[-1].split("Conversation Context:")[0].strip()
+            if context_block:
+                return (
+                    "The AI response service (NVIDIA NIM) is currently unreachable or rate-limited.\n\n"
+                    "However, the following relevant legal text was retrieved from the knowledge base:\n\n"
+                    + context_block[:1500]
+                    + "\n\n[Please try again in a moment for a full AI-generated explanation.]"
+                )
+        return (
+            "The AI response service is temporarily unavailable. "
+            "Your query was understood and relevant legal sections were retrieved. "
+            "Please try again in a moment."
+        )
 
     def _fallback_embedding(self, text: str) -> list[float]:
         total = sum(ord(char) for char in text) % 97

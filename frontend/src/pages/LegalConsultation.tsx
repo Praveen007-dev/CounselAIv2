@@ -72,7 +72,7 @@ function LegalConsultation() {
         setError(response.error || 'Unable to get a legal response.');
       }
     } catch {
-      setError('The request could not be completed. Please check your connection or try again after indexing finishes.');
+      setError('The AI service (NVIDIA NIM) is taking too long to respond or is temporarily unavailable. Your legal documents were retrieved successfully. Please try again in a moment.');
     } finally {
       setLoading(false);
     }
@@ -123,7 +123,7 @@ function LegalConsultation() {
           ))}
         </div>
         <button onClick={handleSubmit} disabled={loading || !ready} className="mt-6 rounded-full bg-[#0B1F3A] px-5 py-3 text-sm font-semibold text-white transition disabled:opacity-70">
-          {loading ? 'Analyzing...' : ready ? 'Submit' : 'Waiting for indexing'}
+          {loading ? 'Analyzing... (this may take up to 30s)' : ready ? 'Submit' : 'Waiting for indexing'}
         </button>
         {loading ? <div className="mt-4"><LoadingSpinner /></div> : null}
         {error ? <div className="mt-4"><ErrorCard message={error} /></div> : null}

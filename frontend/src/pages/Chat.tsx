@@ -105,7 +105,7 @@ function Chat() {
             <h2 className="text-2xl font-semibold text-slate-900">Chat With Document</h2>
             <p className="mt-2 text-sm text-slate-600">Ask follow-up questions and keep the conversation in the current browser session.</p>
           </div>
-          <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600">Knowledge base readiness: {Math.round(progress * 100)}%</div>
+          <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600">Knowledge base readiness: {ready ? '100%' : `${Math.round(progress * 100)}%`}</div>
         </div>
       </section>
 
