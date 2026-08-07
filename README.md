@@ -16,6 +16,7 @@ CounselAI combines **FastAPI**, **FAISS vector search**, **local GPU embeddings*
 - ⚡ **GPU-accelerated Indexing** — embed 5,000+ chunks on your GPU in ~3 minutes (vs. 3+ hours via API)
 - 🇮🇳 **40+ Indian Legal Documents** — DV Act, BNS, POSH, Constitution, IPC successor, and more
 - 🛡️ **Out-of-Scope Detection** — says "not applicable" instead of hallucinating
+- 📊 **Database Auditing & Logging** — tracks all user queries, referenced sections, and AI explanations (accessible via `show_logs.py`)
 
 ---
 
