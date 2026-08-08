@@ -56,7 +56,7 @@ Backend (FastAPI)
 | Category | Technology |
 |---|---|
 | **Framework** | FastAPI (Python) |
-| **ORM / Database** | SQLAlchemy + PostgreSQL |
+| **ORM / Database** | SQLAlchemy + SQLite |
 | **Vector DB** | FAISS (flat L2 index, 1024-dim) |
 | **Embeddings** | `BAAI/bge-large-en-v1.5` via PyTorch + CUDA |
 | **LLM** | NVIDIA NIM — `meta/llama-3.1-70b-instruct` |
